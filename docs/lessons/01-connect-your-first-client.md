@@ -5,7 +5,7 @@ Every commercial LLM API needs three settings: a **base URL**, an **API key** an
 | Setting | Value |
 |---|---|
 | Base URL | `http://127.0.0.1:8080/v1` |
-| API key | The one you set in `IPSUM_API_KEY`, or the one printed at startup |
+| API key | The one you set in `IPSUM_API_KEY`, the one printed at startup, or one you [created in the console](03-manage-api-keys.md) |
 | Model | `lorem-1` |
 
 With the official Python SDK:
@@ -30,6 +30,7 @@ To move to a real provider later, change the three settings. The code stays the 
 A 401 means the server does not accept your key. Retrying cannot help.
 
 - The header must be exactly `Authorization: Bearer YOUR_KEY`.
+- Someone may have revoked the key in the console.
 - A generated key changes every time the server restarts. Set `IPSUM_API_KEY` to keep it.
 
 ## Good habits

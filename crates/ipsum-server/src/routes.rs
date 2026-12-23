@@ -1,7 +1,4 @@
-use std::{
-    sync::{Arc, atomic::AtomicU32},
-    time::Instant,
-};
+use std::{sync::Arc, time::Instant};
 
 use axum::{
     Json, Router,
@@ -15,9 +12,10 @@ use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
 use crate::{
-    auth::{ApiKey, require_key},
+    auth::{ApiKey, KeyStore, require_key},
     chat,
     config::Config,
+    console::{self, Console},
     error::ApiError,
     models::Model,
     secret::random_hex,
@@ -31,20 +29,20 @@ pub struct AppState(Arc<Inner>);
 
 struct Inner {
     config: Config,
-    api_key: ApiKey,
+    keys: KeyStore,
+    console: Console,
     slots: Arc<Semaphore>,
-    flaky_calls: AtomicU32,
 }
 
 impl AppState {
     #[must_use]
-    pub fn new(config: Config, api_key: ApiKey) -> Self {
+    pub fn new(config: Config, api_key: ApiKey, console: Console) -> Self {
         let slots = Arc::new(Semaphore::new(config.max_concurrent as usize));
         Self(Arc::new(Inner {
             config,
-            api_key,
+            keys: KeyStore::new(api_key),
+            console,
             slots,
-            flaky_calls: AtomicU32::new(0),
         }))
     }
 
@@ -52,16 +50,16 @@ impl AppState {
         &self.0.config
     }
 
-    pub(crate) fn api_key(&self) -> &ApiKey {
-        &self.0.api_key
+    pub(crate) fn keys(&self) -> &KeyStore {
+        &self.0.keys
     }
 
     pub(crate) fn slots(&self) -> &Arc<Semaphore> {
         &self.0.slots
     }
 
-    pub(crate) fn flaky_calls(&self) -> &AtomicU32 {
-        &self.0.flaky_calls
+    pub(crate) fn console(&self) -> &Console {
+        &self.0.console
     }
 }
 
@@ -78,6 +76,7 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .nest("/v1", api)
+        .merge(console::routes(&state))
         .route("/healthz", get(async || Json(json!({ "status": "ok" }))))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)

@@ -1,12 +1,7 @@
-use std::{
-    collections::VecDeque,
-    io,
-    sync::{Arc, atomic::Ordering},
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::{collections::VecDeque, io, sync::Arc, time::Duration};
 
 use axum::{
-    Json,
+    Extension, Json,
     body::Bytes,
     extract::{State, rejection::BytesRejection},
     http::HeaderValue,
@@ -22,6 +17,8 @@ use serde_json::{Map, Value, json};
 use tokio::{sync::OwnedSemaphorePermit, time::sleep};
 
 use crate::{
+    auth::ApiKey,
+    clock::unix_seconds,
     error::ApiError,
     models::Model,
     routes::AppState,
@@ -195,9 +192,7 @@ impl Envelope {
     fn new(model: Model, prompt_tokens: usize) -> Self {
         Self {
             id: format!("chatcmpl-{}", random_hex::<12>()),
-            created: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_secs()),
+            created: unix_seconds(),
             model,
             prompt_tokens,
         }
@@ -225,12 +220,13 @@ impl Envelope {
 
 pub(crate) async fn create(
     State(state): State<AppState>,
+    Extension(key): Extension<Arc<ApiKey>>,
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, ApiError> {
     let body = body.map_err(|error| ApiError::with_status(error.status(), error.body_text()))?;
     let request = ChatRequest::parse(&body)?;
     let model = Model::from_id(&request.model).ok_or_else(ApiError::model_not_found)?;
-    fail_if_requested(model, &state)?;
+    fail_if_requested(model, &key)?;
     let permit = Arc::clone(state.slots())
         .try_acquire_owned()
         .map_err(|_| ApiError::overloaded())?;
@@ -271,15 +267,13 @@ pub(crate) async fn create(
     Ok(response)
 }
 
-fn fail_if_requested(model: Model, state: &AppState) -> Result<(), ApiError> {
+fn fail_if_requested(model: Model, key: &ApiKey) -> Result<(), ApiError> {
     match model {
         Model::RateLimited => Err(ApiError::rate_limited()),
         Model::ServerError => Err(ApiError::server_error()),
         Model::Overloaded => Err(ApiError::overloaded()),
         // Two failures, then a success. Wrapping is harmless after 4 billion calls.
-        Model::Flaky if state.flaky_calls().fetch_add(1, Ordering::Relaxed) % 3 < 2 => {
-            Err(ApiError::server_error())
-        }
+        Model::Flaky if key.count_flaky_call() % 3 < 2 => Err(ApiError::server_error()),
         _ => Ok(()),
     }
 }

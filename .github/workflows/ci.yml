@@ -35,6 +35,7 @@ jobs:
     timeout-minutes: 15
     env:
       IPSUM_API_KEY: sk-ipsum-ci-only-key
+      IPSUM_CONSOLE_PASSWORD: ci-only-console-password
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -45,9 +46,11 @@ jobs:
       - name: Start read-only, without privileges
         run: |
           docker run -d --name ipsum --read-only --cap-drop ALL \
-            -p 127.0.0.1:8080:8080 -e IPSUM_API_KEY -e IPSUM_TTFT_MS=0 -e IPSUM_TOKENS_PER_SECOND=0 ipsum-llm
+            -p 127.0.0.1:8080:8080 -e IPSUM_API_KEY -e IPSUM_CONSOLE_PASSWORD -e IPSUM_TTFT_MS=0 -e IPSUM_TOKENS_PER_SECOND=0 ipsum-llm
           timeout 20 sh -c 'until docker exec ipsum /ipsum-llm healthcheck; do sleep 0.5; done'
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q -r tests/e2e/requirements.txt
       - run: /tmp/venv/bin/python tests/e2e/test_openai_sdk.py
+      - name: Console page in Chrome
+        run: /tmp/venv/bin/python tests/e2e/test_console.py
       - if: failure()
         run: docker logs ipsum

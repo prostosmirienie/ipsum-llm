@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ipsum-llm console</title>
+  <link rel="stylesheet" href="/console/style.css">
+  <script src="/console/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>ipsum-llm console</h1>
+    <button id="logout" type="button" class="quiet" hidden>Log out</button>
+  </header>
+  <main>
+    <p id="message" role="alert" hidden></p>
+
+    <form id="login">
+      <h2>Log in</h2>
+      <label for="username">User name</label>
+      <input id="username" autocomplete="username" value="admin" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required autofocus>
+      <button>Log in</button>
+      <p class="hint">Set the password with <code>IPSUM_CONSOLE_PASSWORD</code>, or find the generated one in the server's startup output.</p>
+    </form>
+
+    <div id="keys" hidden>
+      <form id="create">
+        <h2>Create an API key</h2>
+        <label for="name">Name</label>
+        <input id="name" maxlength="64" placeholder="For example: my chatbot" autocomplete="off" required>
+        <button>Create key</button>
+      </form>
+
+      <section id="created" aria-labelledby="created-title" hidden>
+        <h2 id="created-title">Copy your new key now</h2>
+        <p>It will not be shown again.</p>
+        <pre id="new-key"></pre>
+        <button id="copy-key" type="button">Copy key</button>
+        <p>Try it in a terminal:</p>
+        <pre id="example"></pre>
+        <button id="copy-example" type="button">Copy command</button>
+      </section>
+
+      <section aria-labelledby="list-title">
+        <h2 id="list-title">API keys</h2>
+        <p id="empty" hidden>There are no API keys, so no client can connect. Create one above.</p>
+        <table id="table">
+          <thead><tr><th>Name</th><th>Key</th><th>Created</th><th><span class="sr-only">Action</span></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p class="hint">Keys live in memory and disappear when the server restarts. A configured startup key comes back.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
