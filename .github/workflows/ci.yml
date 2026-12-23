@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.97 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown && rustup default 1.97
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Core compiles to WebAssembly
+        run: cargo build -p ipsum-core --target wasm32-unknown-unknown --locked
+      - run: cargo build --release --locked
+      - name: Size and memory budgets
+        run: python3 tests/e2e/footprint.py target/release/ipsum-llm
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IPSUM_API_KEY: sk-ipsum-ci-only-key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: docker build -t ipsum-llm .
+      - name: Image is under 10 MB
+        run: test "$(docker image inspect ipsum-llm --format '{{.Size}}')" -lt 10000000
+      - name: Start read-only, without privileges
+        run: |
+          docker run -d --name ipsum --read-only --cap-drop ALL \
+            -p 127.0.0.1:8080:8080 -e IPSUM_API_KEY -e IPSUM_TTFT_MS=0 -e IPSUM_TOKENS_PER_SECOND=0 ipsum-llm
+          timeout 20 sh -c 'until docker exec ipsum /ipsum-llm healthcheck; do sleep 0.5; done'
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q -r tests/e2e/requirements.txt
+      - run: /tmp/venv/bin/python tests/e2e/test_openai_sdk.py
+      - if: failure()
+        run: docker logs ipsum
