@@ -8,11 +8,12 @@ use axum::{
 };
 use clap::Parser;
 use http_body_util::BodyExt;
-use ipsum_server::{ApiKey, AppState, config::Cli, router};
+use ipsum_server::{ApiKey, AppState, Console, config::Cli, router};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const KEY: &str = "sk-ipsum-integration-test";
+const PASSWORD: &str = "integration-test-password";
 
 /// Builds the app without delays unless `extra` sets them.
 fn app_with(extra: &[&str]) -> Router {
@@ -22,7 +23,11 @@ fn app_with(extra: &[&str]) -> Router {
     }
     args.extend(extra);
     let config = Cli::try_parse_from(args).ok().unwrap().config;
-    router(AppState::new(config, ApiKey::from_plaintext(KEY)))
+    router(AppState::new(
+        config,
+        ApiKey::from_plaintext("Startup key", KEY),
+        Console::new("admin", PASSWORD),
+    ))
 }
 
 fn request(method: &str, path: &str, key: Option<&str>, body: String) -> Request<Body> {

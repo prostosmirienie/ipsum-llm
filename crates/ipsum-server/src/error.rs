@@ -1,11 +1,14 @@
 use axum::{
     Json,
+    extract::rejection::JsonRejection,
     http::{HeaderValue, StatusCode, header::RETRY_AFTER},
     response::{IntoResponse, Response},
 };
 use serde_json::json;
 
 const LESSONS: &str = "https://github.com/prostosmirienie/ipsum-llm/blob/main/docs/lessons";
+
+const KEYS_LESSON: &str = "03-manage-api-keys.md";
 
 /// An error in the shape used by the OpenAI API.
 #[derive(Debug)]
@@ -15,7 +18,7 @@ pub(crate) struct ApiError {
     code: Option<&'static str>,
     param: Option<&'static str>,
     message: String,
-    retry_after_seconds: Option<u16>,
+    retry_after_seconds: Option<u64>,
     lesson: Option<&'static str>,
 }
 
@@ -47,6 +50,10 @@ impl ApiError {
         Self::new(status, "invalid_request_error", message)
     }
 
+    pub(crate) fn from_json_rejection(rejection: JsonRejection) -> Self {
+        Self::with_status(rejection.status(), rejection.body_text())
+    }
+
     pub(crate) fn missing_key() -> Self {
         Self {
             lesson: Some("01-connect-your-first-client.md"),
@@ -62,6 +69,55 @@ impl ApiError {
             code: Some("invalid_api_key"),
             lesson: Some("01-connect-your-first-client.md"),
             ..Self::with_status(StatusCode::UNAUTHORIZED, "Incorrect API key provided.")
+        }
+    }
+
+    pub(crate) fn wrong_login() -> Self {
+        Self {
+            code: Some("invalid_credentials"),
+            lesson: Some(KEYS_LESSON),
+            ..Self::with_status(StatusCode::UNAUTHORIZED, "Wrong user name or password.")
+        }
+    }
+
+    pub(crate) fn too_many_logins(retry_after_seconds: u64) -> Self {
+        Self {
+            code: Some("too_many_login_attempts"),
+            retry_after_seconds: Some(retry_after_seconds),
+            lesson: Some(KEYS_LESSON),
+            ..Self::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate_limit_error",
+                format!("Too many failed logins. Try again in {retry_after_seconds} seconds."),
+            )
+        }
+    }
+
+    pub(crate) fn invalid_session() -> Self {
+        Self {
+            code: Some("invalid_session"),
+            lesson: Some(KEYS_LESSON),
+            ..Self::with_status(
+                StatusCode::UNAUTHORIZED,
+                "Missing, invalid or expired console token. Log in at POST /console/login. API keys do not work here.",
+            )
+        }
+    }
+
+    pub(crate) fn key_not_found() -> Self {
+        Self {
+            code: Some("api_key_not_found"),
+            ..Self::with_status(StatusCode::NOT_FOUND, "No API key has this ID.")
+        }
+    }
+
+    pub(crate) fn too_many_keys(limit: usize) -> Self {
+        Self {
+            code: Some("api_key_limit_reached"),
+            ..Self::with_status(
+                StatusCode::CONFLICT,
+                format!("There are already {limit} API keys. Revoke one first."),
+            )
         }
     }
 

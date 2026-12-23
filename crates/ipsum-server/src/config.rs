@@ -18,7 +18,7 @@ pub enum Command {
     Healthcheck,
 }
 
-// No `Debug`: this struct holds the API key.
+// No `Debug`: this struct holds the API key and the console password.
 #[derive(Args, Clone)]
 pub struct Config {
     /// Address to listen on. Keep the default unless you know why not.
@@ -30,8 +30,17 @@ pub struct Config {
     pub port: u16,
 
     /// API key that clients must send (16+ characters). Generated if not set.
-    #[arg(long, env = "IPSUM_API_KEY", hide_env_values = true, value_parser = parse_key)]
+    #[arg(long, env = "IPSUM_API_KEY", hide_env_values = true, value_parser = parse_secret)]
     pub api_key: Option<String>,
+
+    /// User name for the console.
+    #[arg(long, env = "IPSUM_CONSOLE_USER", default_value = "admin",
+          value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub console_user: String,
+
+    /// Password for the console (16+ characters). Generated if not set.
+    #[arg(long, env = "IPSUM_CONSOLE_PASSWORD", hide_env_values = true, value_parser = parse_secret)]
+    pub console_password: Option<String>,
 
     /// Delay before the first token, in milliseconds.
     #[arg(long, env = "IPSUM_TTFT_MS", default_value_t = 300,
@@ -64,7 +73,7 @@ impl Config {
     }
 }
 
-fn parse_key(value: &str) -> Result<String, String> {
+fn parse_secret(value: &str) -> Result<String, String> {
     if value.len() < 16 {
         return Err("must have at least 16 characters".into());
     }
@@ -79,10 +88,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rejects_weak_or_unusable_keys() {
-        assert!(parse_key("short").is_err());
-        assert!(parse_key("sixteen chars or more").is_err());
-        assert!(parse_key("sk-ipsum-local-demo").is_ok());
+    fn rejects_weak_or_unusable_secrets() {
+        assert!(parse_secret("short").is_err());
+        assert!(parse_secret("sixteen chars or more").is_err());
+        assert!(parse_secret("sk-ipsum-local-demo").is_ok());
     }
 
     #[test]

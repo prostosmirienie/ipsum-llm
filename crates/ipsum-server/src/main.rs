@@ -7,12 +7,14 @@ use std::{
 
 use clap::Parser;
 use ipsum_server::{
-    ApiKey, AppState,
+    ApiKey, AppState, Console,
     config::{Cli, Command, Config},
     router,
 };
 use tokio::{net::TcpListener, sync::watch};
 
+/// Name of the first API key in the console.
+const STARTUP_KEY: &str = "Startup key";
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 
 fn main() -> ExitCode {
@@ -35,11 +37,21 @@ async fn serve(mut config: Config) -> io::Result<()> {
     tracing_subscriber::fmt().with_target(false).init();
 
     let api_key = if let Some(key) = config.api_key.take() {
-        ApiKey::from_plaintext(&key)
+        ApiKey::from_plaintext(STARTUP_KEY, &key)
     } else {
-        let (key, plaintext) = ApiKey::generate();
+        let (key, plaintext) = ApiKey::generate(STARTUP_KEY);
         println!("Generated API key (shown only once): {plaintext}");
         key
+    };
+    let console = if let Some(password) = config.console_password.take() {
+        Console::new(&config.console_user, &password)
+    } else {
+        let (console, password) = Console::generate(&config.console_user);
+        println!(
+            "Generated console password for user '{}' (shown only once): {password}",
+            config.console_user
+        );
+        console
     };
 
     let listener = TcpListener::bind((config.host, config.port)).await?;
@@ -52,7 +64,7 @@ async fn serve(mut config: Config) -> io::Result<()> {
         let _ = stop.send(true);
     });
 
-    let app = router(AppState::new(config, api_key));
+    let app = router(AppState::new(config, api_key, console));
     let server = axum::serve(listener, app).with_graceful_shutdown(wait_for(stopped.clone()));
     tokio::select! {
         result = server.into_future() => result,
