@@ -311,3 +311,27 @@ async fn fr21_health_needs_no_key() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
 }
+
+/// Needs a real socket: without delays, a failing body can discard buffered chunks.
+#[tokio::test]
+async fn fr17_disconnect_sends_the_first_chunks_even_without_delays() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(axum::serve(listener, app_with(&[])).into_future());
+
+    let body = hello(json!({ "model": "lorem-1-disconnect", "stream": true })).to_string();
+    let head = format!(
+        "POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {KEY}\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
+    socket.write_all((head + &body).as_bytes()).await.unwrap();
+    let mut received = String::new();
+    socket.read_to_string(&mut received).await.unwrap();
+
+    assert!(received.starts_with("HTTP/1.1 200"), "{received:?}");
+    assert!(received.contains("Lorem"));
+    assert!(!received.contains("[DONE]"));
+}

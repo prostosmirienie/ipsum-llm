@@ -354,6 +354,9 @@ impl ChatStream {
                 if self.envelope.model == Model::Disconnect
                     && self.generator.emitted() >= TOKENS_BEFORE_DISCONNECT
                 {
+                    // Yielding lets the server flush what it has buffered; an error
+                    // returned at once would discard those chunks.
+                    tokio::task::yield_now().await;
                     return Some(Err(simulated_disconnect()));
                 }
                 if let Some(token) = self.generator.next() {
