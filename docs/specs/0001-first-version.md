@@ -46,7 +46,7 @@ The README must link to these projects and say when they are the better choice.
 
 - OpenAI-compatible Chat Completions, with and without streaming
 - Model listing
-- API keys, plus a one-user console API to manage them
+- API keys, plus a one-user console (API and page) to manage them
 - Rate limits, simulated spend limits, latency and on-demand failures
 - Lessons, a container image and a full test and release pipeline
 
@@ -92,8 +92,9 @@ Real tokenizers ship large vocabularies that would use much of our size budget. 
 |---|---|
 | FR-11 | Every `/v1` endpoint must require `Authorization: Bearer <key>`. A missing, wrong or revoked key returns 401. |
 | FR-12 | At startup the server must accept one API key from configuration. If none is set, it generates one and prints it once to the terminal. |
-| FR-13 | `POST /console/login` must exchange the configured username and password for a signed JWT that expires after 15 minutes. If no password is configured, one is generated and printed once. |
-| FR-14 | With that JWT, `/console/keys` must allow creating, listing and revoking API keys. A full key is shown only at creation. API keys do not work on the console, and JWTs do not work on `/v1`. |
+| FR-13 | `POST /console/login` must exchange the configured username (default `admin`) and password for a signed JWT that expires after 15 minutes. If no password is configured, one is generated and printed once. The signing key is new on every start, so a restart ends all sessions. |
+| FR-14 | With that JWT, `/console/keys` must allow creating, listing and revoking API keys. A full key is shown only at creation. API keys do not work on the console, and JWTs do not work on `/v1`. A revoked key fails from the next request on; a stream that is already running finishes. The startup key can be revoked too, but a configured one returns on restart. |
+| FR-24 | `GET /console` must serve a page for logging in and for creating, copying and revoking keys. It is part of the binary, loads nothing from other hosts and keeps the JWT only in memory, so reloading the page logs out. |
 
 All accounts, keys and counters live in memory and disappear on restart. This is intended.
 
@@ -153,9 +154,9 @@ The prototype lacked authentication, limits and the console, so the real server 
 |---|---|
 | NFR-05 | The server listens on `127.0.0.1` by default. Documentation publishes the container port on localhost only. |
 | NFR-06 | API keys come from the operating system's secure random source, are stored only as SHA-256 hashes and are compared in constant time. |
-| NFR-07 | Login attempts are rate limited. Configured passwords need at least 16 characters. |
+| NFR-07 | After five failed logins within a minute, further attempts get a 429 with `Retry-After` until that minute ends. Configured passwords need at least 16 characters. |
 | NFR-08 | Prompts, passwords, tokens and keys never appear in logs. The one-time startup output in FR-12 and FR-13 is the only exception. |
-| NFR-09 | Body size (1 MB), header read time, request duration, output length and the number of keys all have limits. |
+| NFR-09 | Body size (1 MB), header read time, request duration, output length and the number of keys (100) all have limits. |
 | NFR-10 | Our own code contains no `unsafe`. Cross-origin browser access is off unless configured. |
 | NFR-11 | The container runs as a non-root user and works with a read-only filesystem. |
 | NFR-12 | CI fails on known vulnerable dependencies and on licences outside an approved list. |
@@ -208,7 +209,7 @@ Exact versions are pinned in `Cargo.lock`.
 | Property | Joined tokens equal the text; output never exceeds its cap; the parser never panics | Every pull request |
 | Integration | Each endpoint, error and header, in process with controlled time | Every pull request |
 | Concurrency | Parallel requests never exceed a limit or lose a revocation | Every pull request |
-| End to end | Official OpenAI Python and JavaScript SDKs against the built container | Every pull request |
+| End to end | Official OpenAI Python and JavaScript SDKs, and the console page in a real browser, against the built container | Every pull request |
 | Footprint | NFR-01 to NFR-03 | Every pull request |
 | Fuzzing | Request parsing under malformed input | Weekly |
 
@@ -233,7 +234,7 @@ Each milestone ends in something that can be run and shown.
 | M1: Foundation | Repository, CI, both crates, `/healthz`, container | FR-21 to FR-23 and NFR-01, 02, 10, 11 and 12 pass |
 | M2: Talking API | Chat completions, streaming, models, startup key | FR-01 to FR-12, FR-18, FR-19, NFR-03, 05, 06, 08 and 09 pass; one IDE or CLI client is connected by hand |
 | M3: Real-world trouble | Limits, spend, failure models, first lessons | FR-15 to FR-17 and FR-20 pass |
-| M4: Console and release | Login, key management, remaining lessons, README | FR-13, FR-14, NFR-04 and 07 pass; v0.1.0 is published |
+| M4: Console and release | Login, key management, console page, remaining lessons, README | FR-13, FR-14, FR-24, NFR-04 and 07 pass; v0.1.0 is published |
 
 ### Lessons in v0.1.0
 
